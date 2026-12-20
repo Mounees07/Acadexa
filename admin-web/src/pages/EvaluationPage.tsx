@@ -28,19 +28,28 @@ export function EvaluationPage() {
 
     const init: Record<number, { marksAwarded: number; feedback: string }> = {};
     for (const aq of att.assessment.questions) {
-      if (aq.question.questionType === 'THEORY') {
-        const resp = att.responses.find((r: any) => r.questionId === aq.questionId);
-        init[aq.questionId] = {
-          marksAwarded: resp?.theoryEvaluation?.marksAwarded ?? resp?.marksObtained ?? 0,
-          feedback: resp?.theoryEvaluation?.feedback ?? '',
-        };
-      }
+      const resp = att.responses.find((r: any) => r.questionId === aq.questionId);
+      init[aq.questionId] = {
+        marksAwarded: resp?.theoryEvaluation?.marksAwarded ?? resp?.marksObtained ?? 0,
+        feedback: resp?.theoryEvaluation?.feedback ?? '',
+      };
     }
     setGrades(init);
   }
 
   async function submitGrade(publish: boolean) {
     if (!selectedAttempt) return;
+
+    // Rule: If Wrong / less than full marks, remarks are mandatory
+    for (let i = 0; i < selectedAttempt.assessment.questions.length; i++) {
+      const aq = selectedAttempt.assessment.questions[i];
+      const g = grades[aq.questionId] || { marksAwarded: 0, feedback: '' };
+      if (Number(g.marksAwarded) < Number(aq.marks) && !g.feedback.trim()) {
+        showToast(`Q${i + 1}: Remarks are mandatory when marks are less than ${aq.marks} (wrong/partial answer).`, 'error');
+        return;
+      }
+    }
+
     const evaluations = Object.entries(grades).map(([qId, val]) => ({
       questionId: Number(qId),
       marksAwarded: Number(val.marksAwarded),
@@ -142,30 +151,40 @@ export function EvaluationPage() {
                 const q = aq.question;
                 const resp = selectedAttempt.responses.find((r: any) => r.questionId === q.id);
 
-                if (q.questionType === 'MCQ') {
-                  return (
-                    <div key={q.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm">
-                      <div className="font-semibold text-slate-800">Q{idx + 1} (MCQ • Auto-graded: {resp?.marksObtained ?? 0}/{aq.marks})</div>
-                      <div className="text-slate-600 mt-1">{q.statement}</div>
-                      <div className="text-xs text-slate-500 mt-1">Selected: {resp?.selectedLabel || 'Unanswered'}</div>
-                    </div>
-                  );
-                }
-
                 const g = grades[q.id] || { marksAwarded: 0, feedback: '' };
+                const needsRemark = Number(g.marksAwarded) < Number(aq.marks);
+                const correctOpt = q.questionType === 'MCQ' ? q.options?.find((o: any) => o.isCorrect) : null;
                 return (
-                  <div key={q.id} className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/20 space-y-3">
+                  <div
+                    key={q.id}
+                    className={`p-4 rounded-xl border space-y-3 ${
+                      needsRemark ? 'border-amber-200 bg-amber-50/20' : 'border-emerald-200 bg-emerald-50/20'
+                    }`}
+                  >
                     <div className="flex justify-between items-start gap-4">
-                      <div className="font-semibold text-slate-900 text-sm">Q{idx + 1} (Theory • Max {aq.marks} marks): {q.statement}</div>
+                      <div className="font-semibold text-slate-900 text-sm">
+                        Q{idx + 1} ({q.questionType} • Max {aq.marks} marks): {q.statement}
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${needsRemark ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                        {needsRemark ? 'Wrong / Partial (Remarks Required)' : 'Correct (Remarks Optional)'}
+                      </span>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                       <div className="p-3 rounded-xl bg-white border">
                         <div className="font-bold text-slate-700 mb-1">Student's Submitted Answer:</div>
-                        <div className="text-slate-800 whitespace-pre-wrap">{resp?.writtenAnswer || '(No answer submitted)'}</div>
+                        <div className="text-slate-800 whitespace-pre-wrap">
+                          {q.questionType === 'MCQ'
+                            ? resp?.selectedLabel || '(Unanswered)'
+                            : resp?.writtenAnswer || '(No answer submitted)'}
+                        </div>
                       </div>
                       <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
-                        <div className="font-bold text-emerald-800 mb-1">Expected Answer / Guidelines:</div>
-                        <div className="text-emerald-900 whitespace-pre-wrap">{q.expectedAnswer || '-'}</div>
+                        <div className="font-bold text-emerald-800 mb-1">Expected / Correct Answer:</div>
+                        <div className="text-emerald-900 whitespace-pre-wrap">
+                          {q.questionType === 'MCQ'
+                            ? correctOpt ? `${correctOpt.label}: ${correctOpt.text}` : '-'
+                            : q.expectedAnswer || '-'}
+                        </div>
                         {q.evalGuidelines && <div className="text-emerald-700 mt-2 italic">Guidelines: {q.evalGuidelines}</div>}
                       </div>
                     </div>
@@ -183,12 +202,16 @@ export function EvaluationPage() {
                         />
                       </div>
                       <div className="md:col-span-2">
-                        <label className="block text-xs font-medium text-slate-700 mb-1">Evaluator Feedback</label>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          Remarks / Feedback {needsRemark ? <span className="text-red-600 font-bold">* (Mandatory)</span> : <span className="text-slate-400">(Optional)</span>}
+                        </label>
                         <input
                           value={g.feedback}
                           onChange={(e) => setGrades({ ...grades, [q.id]: { ...g, feedback: e.target.value } })}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-                          placeholder="Constructive feedback for student..."
+                          className={`w-full px-3 py-2 rounded-xl border text-sm bg-white ${
+                            needsRemark && !g.feedback.trim() ? 'border-red-400 ring-1 ring-red-200' : 'border-slate-300'
+                          }`}
+                          placeholder={needsRemark ? 'Required: explain why marks were deducted...' : 'Optional feedback...'}
                         />
                       </div>
                     </div>

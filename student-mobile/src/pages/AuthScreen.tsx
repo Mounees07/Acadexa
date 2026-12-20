@@ -62,7 +62,7 @@ export function AuthScreen({ onLogin }: { onLogin: (token: string, user: Student
         <div className="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center mb-3 shadow-lg">
           <GraduationCap className="w-9 h-9 text-white" />
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">EduCore Student</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Acadexa Student</h1>
         <p className="text-indigo-200 text-sm mt-1">Learn, Practice & Excel</p>
       </div>
 

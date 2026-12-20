@@ -600,6 +600,412 @@ router.get('/students/:studentId', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT
   }
 });
 
+// ---- UPGRADED ANALYTICS OVERVIEW (All KPIs, Score Distribution, Activity, Trends) ----
+router.get('/overview', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER', 'EVALUATOR', 'CONTENT_MANAGER'), async (req, res) => {
+  try {
+    const courseId = req.query.courseId ? Number(req.query.courseId) : undefined;
+    const assessmentId = req.query.assessmentId ? Number(req.query.assessmentId) : undefined;
+    const assessmentType = (req.query.assessmentType as string) || undefined;
+    const studentId = req.query.studentId ? Number(req.query.studentId) : undefined;
+    const dateFrom = req.query.dateFrom ? new Date(String(req.query.dateFrom)) : undefined;
+    const dateTo = req.query.dateTo ? new Date(String(req.query.dateTo) + 'T23:59:59.999Z') : undefined;
+
+    const assessWhere: Record<string, unknown> = { deletedAt: null };
+    if (courseId) assessWhere.courseId = courseId;
+    if (assessmentId) assessWhere.id = assessmentId;
+    if (assessmentType) assessWhere.assessmentType = assessmentType;
+
+    const attemptWhere: Record<string, unknown> = {
+      status: { in: ['SUBMITTED', 'AUTO_SUBMITTED', 'EVALUATED'] },
+      assessment: assessWhere,
+    };
+    if (studentId) attemptWhere.studentId = studentId;
+    if (dateFrom || dateTo) {
+      attemptWhere.submittedAt = {
+        ...(dateFrom ? { gte: dateFrom } : {}),
+        ...(dateTo ? { lte: dateTo } : {}),
+      };
+    }
+
+    const [
+      totalCourses,
+      enrolledStudents,
+      assessments,
+      totalQuestions,
+      attempts,
+    ] = await Promise.all([
+      prisma.course.count({ where: { deletedAt: null, ...(courseId ? { id: courseId } : {}) } }),
+      prisma.courseEnrollment.findMany({
+        where: { status: 'ACTIVE', ...(courseId ? { courseId } : {}), ...(studentId ? { studentId } : {}) },
+        select: { studentId: true },
+        distinct: ['studentId'],
+      }),
+      prisma.assessment.findMany({
+        where: assessWhere,
+        select: { id: true, title: true, status: true, startDateTime: true, endDateTime: true, courseId: true },
+      }),
+      prisma.question.count({
+        where: {
+          deletedAt: null,
+          ...(courseId ? { courseId } : {}),
+          ...(assessmentType === 'MCQ' ? { questionType: 'MCQ' } : assessmentType === 'WRITTEN' ? { questionType: 'THEORY' } : {}),
+        },
+      }),
+      prisma.assessmentAttempt.findMany({
+        where: attemptWhere,
+        include: { result: true, assessment: { select: { title: true, totalMarks: true } } },
+        orderBy: { submittedAt: 'asc' },
+      }),
+    ]);
+
+    const evaluatedResults = attempts
+      .map((a) => a.result)
+      .filter((r): r is NonNullable<typeof r> => Boolean(r));
+
+    const percentages = evaluatedResults.map((r) => r.percentage).sort((a, b) => a - b);
+    const marksList = evaluatedResults.map((r) => r.marksObtained).sort((a, b) => a - b);
+    const avgPerformance = percentages.length
+      ? Math.round((percentages.reduce((s, v) => s + v, 0) / percentages.length) * 100) / 100
+      : 0;
+    const avgMarks = marksList.length
+      ? Math.round((marksList.reduce((s, v) => s + v, 0) / marksList.length) * 100) / 100
+      : 0;
+    const highestMarks = marksList.length ? marksList[marksList.length - 1] : 0;
+    const lowestMarks = marksList.length ? marksList[0] : 0;
+    const medianMarks = marksList.length
+      ? marksList.length % 2 === 1
+        ? marksList[Math.floor(marksList.length / 2)]
+        : Math.round(((marksList[marksList.length / 2 - 1] + marksList[marksList.length / 2]) / 2) * 100) / 100
+      : 0;
+
+    const passedCount = evaluatedResults.filter((r) => r.isPassed).length;
+    const passPercentage = evaluatedResults.length
+      ? Math.round((passedCount / evaluatedResults.length) * 10000) / 100
+      : 0;
+    const failPercentage = evaluatedResults.length
+      ? Math.round(((evaluatedResults.length - passedCount) / evaluatedResults.length) * 10000) / 100
+      : 0;
+
+    const uniqueStudentsAttempted = new Set(attempts.map((a) => a.studentId)).size;
+    const eligibleCount = enrolledStudents.length;
+    const completionRate = eligibleCount > 0
+      ? Math.round((uniqueStudentsAttempted / eligibleCount) * 10000) / 100
+      : 0;
+
+    // Score Distribution Buckets
+    const buckets = [
+      { range: '90–100%', min: 90, max: 100, count: 0 },
+      { range: '80–89%', min: 80, max: 89.99, count: 0 },
+      { range: '70–79%', min: 70, max: 79.99, count: 0 },
+      { range: '60–69%', min: 60, max: 69.99, count: 0 },
+      { range: '50–59%', min: 50, max: 59.99, count: 0 },
+      { range: 'Below 50%', min: -Infinity, max: 49.99, count: 0 },
+    ];
+    for (const p of percentages) {
+      const b = buckets.find((x) => p >= x.min && p <= x.max);
+      if (b) b.count += 1;
+    }
+    const scoreDistribution = buckets.map((b) => ({
+      range: b.range,
+      count: b.count,
+      percentage: percentages.length ? Math.round((b.count / percentages.length) * 10000) / 100 : 0,
+    }));
+
+    // Assessment Activity
+    const now = new Date();
+    const published = assessments.filter((a) => a.status === 'PUBLISHED' || a.status === 'ACTIVE').length;
+    const activeNow = assessments.filter(
+      (a) => (a.status === 'PUBLISHED' || a.status === 'ACTIVE') && a.startDateTime <= now && a.endDateTime >= now
+    ).length;
+    const completed = assessments.filter((a) => a.status === 'COMPLETED').length;
+    const upcoming = assessments.filter((a) => a.startDateTime > now && a.status !== 'ARCHIVED').length;
+
+    // Performance Trend by Date
+    const trendMap = new Map<string, { date: string; sumPct: number; count: number; passed: number }>();
+    for (const a of attempts) {
+      if (!a.result) continue;
+      const dt = (a.submittedAt || a.startedAt).toISOString().slice(0, 10);
+      const cur = trendMap.get(dt) || { date: dt, sumPct: 0, count: 0, passed: 0 };
+      cur.sumPct += a.result.percentage;
+      cur.count += 1;
+      if (a.result.isPassed) cur.passed += 1;
+      trendMap.set(dt, cur);
+    }
+    const performanceTrend = Array.from(trendMap.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((t) => ({
+        date: t.date,
+        avgScore: Math.round((t.sumPct / t.count) * 100) / 100,
+        passRate: Math.round((t.passed / t.count) * 10000) / 100,
+        attempts: t.count,
+      }));
+
+    res.json({
+      kpis: {
+        totalCourses,
+        totalEnrolledStudents: eligibleCount,
+        totalAssessments: assessments.length,
+        totalAttempts: attempts.length,
+        totalQuestions,
+        averagePerformance: avgPerformance,
+        overallPassPercentage: passPercentage,
+        completionRate,
+      },
+      summary: {
+        avgMarks,
+        highestMarks,
+        lowestMarks,
+        medianMarks,
+        passPercentage,
+        failPercentage,
+        evaluatedCount: evaluatedResults.length,
+      },
+      activity: {
+        published,
+        activeNow,
+        completed,
+        upcoming,
+        totalAttempts: attempts.length,
+        notAttemptedStudents: Math.max(0, eligibleCount - uniqueStudentsAttempted),
+      },
+      scoreDistribution,
+      performanceTrend,
+    });
+  } catch (err) {
+    console.error('Overview analytics error:', err);
+    res.status(500).json({ error: 'Failed to load analytics overview' });
+  }
+});
+
+// ---- ASSESSMENT-WISE ANALYTICS ----
+router.get('/assessments', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER', 'EVALUATOR', 'CONTENT_MANAGER'), async (req, res) => {
+  try {
+    const courseId = req.query.courseId ? Number(req.query.courseId) : undefined;
+    const assessmentType = (req.query.assessmentType as string) || undefined;
+
+    const assessments = await prisma.assessment.findMany({
+      where: {
+        deletedAt: null,
+        ...(courseId ? { courseId } : {}),
+        ...(assessmentType ? { assessmentType } : {}),
+      },
+      include: {
+        course: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
+          },
+        },
+        _count: { select: { questions: true } },
+        attempts: {
+          where: { status: { in: ['SUBMITTED', 'AUTO_SUBMITTED', 'EVALUATED'] } },
+          include: { result: true },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const data = assessments.map((a) => {
+      const eligible = a.course._count.enrollments;
+      const uniqueAttempted = new Set(a.attempts.map((at) => at.studentId)).size;
+      const results = a.attempts.map((at) => at.result).filter((r): r is NonNullable<typeof r> => Boolean(r));
+      const scores = results.map((r) => r.percentage);
+      const avgScore = scores.length ? Math.round((scores.reduce((s, v) => s + v, 0) / scores.length) * 100) / 100 : 0;
+      const highestScore = scores.length ? Math.max(...scores) : 0;
+      const lowestScore = scores.length ? Math.min(...scores) : 0;
+      const passed = results.filter((r) => r.isPassed).length;
+      const passPercentage = results.length ? Math.round((passed / results.length) * 10000) / 100 : 0;
+      const completionRate = eligible > 0 ? Math.round((uniqueAttempted / eligible) * 10000) / 100 : 0;
+
+      return {
+        assessmentId: a.id,
+        title: a.title,
+        courseCode: a.course.code,
+        courseName: a.course.name,
+        assessmentType: a.assessmentType,
+        status: a.status,
+        totalQuestions: a._count.questions,
+        totalMarks: a.totalMarks,
+        eligibleStudents: eligible,
+        studentsAttempted: uniqueAttempted,
+        studentsNotAttempted: Math.max(0, eligible - uniqueAttempted),
+        totalAttempts: a.attempts.length,
+        avgScore,
+        highestScore,
+        lowestScore,
+        passPercentage,
+        completionRate,
+      };
+    });
+
+    res.json(data);
+  } catch (err) {
+    console.error('Assessment analytics error:', err);
+    res.status(500).json({ error: 'Failed to load assessment analytics' });
+  }
+});
+
+// ---- STUDENTS SUMMARY LIST FOR ANALYTICS ----
+router.get('/students', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER', 'EVALUATOR'), async (_req, res) => {
+  try {
+    const students = await prisma.user.findMany({
+      where: { deletedAt: null, role: { name: 'STUDENT' } },
+      include: {
+        enrollments: { where: { status: 'ACTIVE' }, include: { course: { select: { code: true } } } },
+        attempts: {
+          where: { status: { in: ['SUBMITTED', 'AUTO_SUBMITTED', 'EVALUATED'] } },
+          include: { result: true },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    const data = students.map((s) => {
+      const results = s.attempts.map((a) => a.result).filter((r): r is NonNullable<typeof r> => Boolean(r));
+      const avgPct = results.length
+        ? Math.round((results.reduce((sum, r) => sum + r.percentage, 0) / results.length) * 100) / 100
+        : 0;
+      const passCount = results.filter((r) => r.isPassed).length;
+      const failCount = results.length - passCount;
+      const status =
+        results.length === 0 ? 'Insufficient Data' : avgPct >= 75 ? 'Strong' : avgPct >= 50 ? 'Moderate' : 'Needs Improvement';
+
+      return {
+        studentId: s.id,
+        name: s.name,
+        email: s.email,
+        rollNumber: s.rollNumber,
+        enrolledCourses: s.enrollments.map((e) => e.course.code),
+        totalAttempts: s.attempts.length,
+        avgPercentage: avgPct,
+        passCount,
+        failCount,
+        status,
+      };
+    });
+
+    res.json(data);
+  } catch (err) {
+    console.error('Students analytics summary error:', err);
+    res.status(500).json({ error: 'Failed to load student summary analytics' });
+  }
+});
+
+// ---- COURSE -> CHAPTER -> TOPIC ASSESSMENT COVERAGE TRACKER ----
+router.get('/coverage', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER', 'EVALUATOR', 'CONTENT_MANAGER'), async (req, res) => {
+  try {
+    const courseId = req.query.courseId ? Number(req.query.courseId) : undefined;
+    const courses = await prisma.course.findMany({
+      where: { deletedAt: null, ...(courseId ? { id: courseId } : {}) },
+      include: {
+        chapters: {
+          where: { deletedAt: null },
+          orderBy: { sequenceOrder: 'asc' },
+          include: {
+            topics: {
+              where: { deletedAt: null },
+              orderBy: { sequenceOrder: 'asc' },
+              include: {
+                questions: {
+                  where: { deletedAt: null },
+                  include: {
+                    assessmentQuestions: {
+                      include: {
+                        assessment: { select: { id: true, title: true, status: true, deletedAt: true, maxAttempts: true, settings: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { code: 'asc' },
+    });
+
+    const data = courses.map((c) => {
+      let totalTopics = 0;
+      let completedTopics = 0;
+      let ongoingTopics = 0;
+      let notCoveredTopics = 0;
+      let reattemptTopics = 0;
+
+      const chapters = c.chapters.map((ch) => {
+        const topics = ch.topics.map((t) => {
+          totalTopics++;
+          const activeAssessments = t.questions
+            .flatMap((q) => q.assessmentQuestions)
+            .map((aq) => aq.assessment)
+            .filter((a) => !a.deletedAt && a.status !== 'ARCHIVED');
+
+          const unique = Array.from(new Map(activeAssessments.map((a) => [a.id, a])).values());
+          const hasOngoing = unique.some((a) => a.status === 'PUBLISHED' || a.status === 'ACTIVE');
+          const hasCompleted = unique.some((a) => a.status === 'COMPLETED');
+          const reattemptAllowed = unique.some(
+            (a) => (a.maxAttempts || 1) > 1 || (a.settings as any)?.allowMultipleAttempts === true
+          );
+
+          const coverageStatus = hasCompleted
+            ? 'COMPLETED'
+            : hasOngoing
+            ? 'ONGOING'
+            : 'NOT_COVERED';
+
+          if (coverageStatus === 'COMPLETED') completedTopics++;
+          else if (coverageStatus === 'ONGOING') ongoingTopics++;
+          else notCoveredTopics++;
+
+          if (reattemptAllowed) reattemptTopics++;
+
+          return {
+            topicId: t.id,
+            name: t.name,
+            totalQuestions: t.questions.length,
+            assessmentsCount: unique.length,
+            assessments: unique.map((a) => ({
+              id: a.id,
+              title: a.title,
+              status: a.status,
+              maxAttempts: a.maxAttempts,
+              reattemptAllowed: (a.maxAttempts || 1) > 1 || (a.settings as any)?.allowMultipleAttempts === true,
+            })),
+            coverageStatus,
+            reattemptAllowed,
+          };
+        });
+
+        return {
+          chapterId: ch.id,
+          chapterNumber: ch.chapterNumber,
+          title: ch.title,
+          topics,
+        };
+      });
+
+      return {
+        courseId: c.id,
+        code: c.code,
+        name: c.name,
+        totalTopics,
+        completedTopics,
+        ongoingTopics,
+        notCoveredTopics,
+        reattemptTopics,
+        coveragePercentage: totalTopics > 0 ? Math.round(((completedTopics + ongoingTopics) / totalTopics) * 10000) / 100 : 0,
+        chapters,
+      };
+    });
+
+    res.json(data);
+  } catch (err) {
+    console.error('Coverage tracker error:', err);
+    res.status(500).json({ error: 'Failed to load assessment coverage' });
+  }
+});
+
 // 8.6 Export Analytics Report (Excel or PDF)
 router.get('/export', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER', 'EVALUATOR'), async (req, res) => {
   try {

@@ -352,9 +352,14 @@ router.post(
         const topic = lockedTopicId
           ? chapter?.topics.find((t) => t.id === lockedTopicId)
           : chapter?.topics.find((t) => t.name.toLowerCase() === topicName.toLowerCase());
-        if (chapter && !topic) rowErrors.push(`Topic "${topicName}" not found in Chapter ${chapter.chapterNumber}`);
-        if (lockedTopicId && topicName && topic && topicName.toLowerCase() !== topic.name.toLowerCase()) {
-          rowErrors.push(`Row topic "${topicName}" does not match locked Topic "${topic.name}"`);
+        if (chapter && !topic) {
+          rowErrors.push(
+            lockedTopicId
+              ? 'Selected topic not found in chapter'
+              : topicName
+              ? `Topic "${topicName}" not found in Chapter ${chapter.chapterNumber}`
+              : 'Topic column (topicName) is required when importing for All Topics'
+          );
         }
 
         // Strict Allowed Marks validation (Question Bank Profile rule)
@@ -492,62 +497,74 @@ router.post('/import/confirm', authorize('SUPER_ADMIN', 'ADMIN', 'CONTENT_MANAGE
       return res.status(400).json({ error: 'No valid rows selected for import' });
     }
 
+    const existingHashes = new Set(
+      (
+        await prisma.question.findMany({
+          where: { courseId, deletedAt: null },
+          select: { statementHash: true },
+        })
+      ).map((q) => q.statementHash)
+    );
+
     let importedCount = 0;
-    await prisma.$transaction(async (tx) => {
-      for (const r of rows) {
-        const hash = hashStatement(r.statement);
-        const dup = await tx.question.findFirst({ where: { courseId, statementHash: hash, deletedAt: null } });
-        if (dup) continue;
+    await prisma.$transaction(
+      async (tx) => {
+        for (const r of rows) {
+          const hash = hashStatement(r.statement);
+          if (existingHashes.has(hash)) continue;
+          existingHashes.add(hash);
 
-        if (questionType === 'MCQ') {
-          const opts = [
-            { label: 'A', text: r.optionA || '', isCorrect: r.correctAnswer === 'A' },
-            { label: 'B', text: r.optionB || '', isCorrect: r.correctAnswer === 'B' },
-            ...(r.optionC ? [{ label: 'C', text: r.optionC, isCorrect: r.correctAnswer === 'C' }] : []),
-            ...(r.optionD ? [{ label: 'D', text: r.optionD, isCorrect: r.correctAnswer === 'D' }] : []),
-          ];
-          await tx.question.create({
-            data: {
-              courseId,
-              chapterId: r.chapterId,
-              topicId: r.topicId,
-              questionType: 'MCQ',
-              statement: r.statement,
-              statementHash: hash,
-              difficulty: r.difficulty,
-              marks: r.marks,
-              explanation: r.explanation || null,
-              isActive: r.isActive,
-              createdBy: req.user!.id,
-              options: { create: opts },
-            },
-          });
-        } else {
-          await tx.question.create({
-            data: {
-              courseId,
-              chapterId: r.chapterId,
-              topicId: r.topicId,
-              questionType: 'THEORY',
-              statement: r.statement,
-              statementHash: hash,
-              difficulty: r.difficulty,
-              marks: r.marks,
-              expectedAnswer: r.expectedAnswer || null,
-              evalGuidelines: r.evalGuidelines || null,
-              isActive: r.isActive,
-              createdBy: req.user!.id,
-            },
-          });
+          if (questionType === 'MCQ') {
+            const opts = [
+              { label: 'A', text: r.optionA || '', isCorrect: r.correctAnswer === 'A' },
+              { label: 'B', text: r.optionB || '', isCorrect: r.correctAnswer === 'B' },
+              ...(r.optionC ? [{ label: 'C', text: r.optionC, isCorrect: r.correctAnswer === 'C' }] : []),
+              ...(r.optionD ? [{ label: 'D', text: r.optionD, isCorrect: r.correctAnswer === 'D' }] : []),
+            ];
+            await tx.question.create({
+              data: {
+                courseId,
+                chapterId: r.chapterId,
+                topicId: r.topicId,
+                questionType: 'MCQ',
+                statement: r.statement,
+                statementHash: hash,
+                difficulty: r.difficulty,
+                marks: r.marks,
+                explanation: r.explanation || null,
+                isActive: r.isActive,
+                createdBy: req.user!.id,
+                options: { create: opts },
+              },
+            });
+          } else {
+            await tx.question.create({
+              data: {
+                courseId,
+                chapterId: r.chapterId,
+                topicId: r.topicId,
+                questionType: 'THEORY',
+                statement: r.statement,
+                statementHash: hash,
+                difficulty: r.difficulty,
+                marks: r.marks,
+                expectedAnswer: r.expectedAnswer || null,
+                evalGuidelines: r.evalGuidelines || null,
+                isActive: r.isActive,
+                createdBy: req.user!.id,
+              },
+            });
+          }
+          importedCount++;
         }
-        importedCount++;
-      }
 
-      await tx.questionImportBatch.update({
-        where: { id: batchId },
-        data: { importedCount, status: 'COMPLETED' },
-      });
-    });
+        await tx.questionImportBatch.update({
+          where: { id: batchId },
+          data: { importedCount, status: 'COMPLETED' },
+        });
+      },
+      { maxWait: 10000, timeout: 120000 }
+    );
 
     await logAudit({
       userId: req.user!.id,

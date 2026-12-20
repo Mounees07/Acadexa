@@ -39,7 +39,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <div className="w-14 h-14 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg mb-3">
             <GraduationCap className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">EduCore LMS Admin</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Acadexa Admin</h1>
           <p className="text-sm text-slate-500 mt-1">Centralized Learning & Assessment Platform</p>
         </div>
 
@@ -86,34 +86,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
             className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            Sign In to Admin Portal
+            Login
           </button>
         </form>
-
-        <div className="mt-6 pt-5 border-t border-slate-200">
-          <div className="text-xs font-medium text-slate-500 mb-2">Quick Role Switch (Seeded Accounts):</div>
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { label: 'Super Admin', email: 'superadmin@lms.edu' },
-              { label: 'Admin', email: 'admin@lms.edu' },
-              { label: 'Content Mgr', email: 'content@lms.edu' },
-              { label: 'Assessment Mgr', email: 'assessment@lms.edu' },
-              { label: 'Evaluator', email: 'evaluator@lms.edu' },
-            ].map((acc) => (
-              <button
-                key={acc.email}
-                type="button"
-                onClick={() => {
-                  setEmail(acc.email);
-                  setPassword('Admin@123');
-                }}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-xs text-slate-600 font-medium transition-colors"
-              >
-                {acc.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );

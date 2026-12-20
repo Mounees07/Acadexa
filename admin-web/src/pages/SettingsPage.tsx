@@ -133,40 +133,6 @@ export function SettingsPage({ user, onUserUpdate }: { user: UserInfo; onUserUpd
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white rounded-2xl border border-slate-200/70 p-6 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
-          <h3 className="text-base font-bold text-[#0f172a] mb-4 flex items-center gap-2">
-            <UserCheck className="w-5 h-5 text-[#183b6d]" /> Account Profile
-          </h3>
-          <form onSubmit={saveProfile} className="space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
-              <input required value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Department</label>
-              <input value={department} onChange={(e) => setDepartment(e.target.value)} className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
-            </div>
-            <button type="submit" className="px-4 py-2 rounded-xl bg-[#183b6d] text-white text-sm font-semibold hover:bg-[#1e437a]">
-              Save Profile
-            </button>
-          </form>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/70 p-6 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
-          <h3 className="text-base font-bold text-[#0f172a] mb-4 flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-[#183b6d]" /> Change Password
-          </h3>
-          <form onSubmit={changePassword} className="space-y-3">
-            <input type="password" required placeholder="Current Password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
-            <input type="password" required minLength={6} placeholder="New Password (min 6 chars)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm" />
-            <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800">
-              Update Password
-            </button>
-          </form>
-        </div>
-      </div>
-
       {/* Role-Based Menu Access Matrix (menus + role_menus tables) */}
       {canManageMatrix && (
         <div className="bg-white rounded-2xl border border-slate-200/70 p-6 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-4">

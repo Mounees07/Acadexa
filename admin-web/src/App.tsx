@@ -8,7 +8,6 @@ import { CoursesPage } from './pages/CoursesPage';
 import { QuestionBankPage } from './pages/QuestionBankPage';
 import { AssessmentsPage } from './pages/AssessmentsPage';
 import { EvaluationPage } from './pages/EvaluationPage';
-import { StudentsPage } from './pages/StudentsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { MastersPage } from './pages/MastersPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -43,7 +42,6 @@ export default function App() {
           {activeNav === 'questions' && <QuestionBankPage />}
           {activeNav === 'assessments' && <AssessmentsPage />}
           {activeNav === 'evaluation' && <EvaluationPage />}
-          {activeNav === 'students' && <StudentsPage />}
           {activeNav === 'analytics' && <AnalyticsPage />}
           {activeNav === 'masters' && <MastersPage />}
           {activeNav === 'settings' && (

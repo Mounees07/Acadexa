@@ -16,8 +16,10 @@ import {
   Bell,
   Search,
   Database,
+  Compass,
 } from 'lucide-react';
 import { api, UserInfo } from '../lib/api';
+import { TourGuide } from './TourGuide';
 
 export type AdminNavKey =
   | 'dashboard'
@@ -25,7 +27,6 @@ export type AdminNavKey =
   | 'questions'
   | 'assessments'
   | 'evaluation'
-  | 'students'
   | 'analytics'
   | 'masters'
   | 'settings';
@@ -36,7 +37,6 @@ const NAV_ITEMS: { key: AdminNavKey; label: string; icon: React.ElementType }[] 
   { key: 'questions', label: 'Question Bank', icon: HelpCircle },
   { key: 'assessments', label: 'Assessments', icon: ClipboardCheck },
   { key: 'evaluation', label: 'Evaluation', icon: CheckSquare },
-  { key: 'students', label: 'Students', icon: Users },
   { key: 'analytics', label: 'Analytics', icon: BarChart3 },
   { key: 'masters', label: 'Masters', icon: Database },
   { key: 'settings', label: 'Settings', icon: Settings },
@@ -59,6 +59,8 @@ function getGreeting() {
 
 export function Layout({ user, activeNav, onNavigate, onLogout, children }: LayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(() => !localStorage.getItem('lms_tour_seen'));
   const [allowedKeys, setAllowedKeys] = useState<Set<string> | null>(null);
   const firstName = user.name.split(' ')[0];
   const currentLabel = NAV_ITEMS.find((n) => n.key === activeNav)?.label ?? 'Dashboard';
@@ -89,16 +91,15 @@ export function Layout({ user, activeNav, onNavigate, onLogout, children }: Layo
 
       {/* Eduva Pure-White Sidebar with Deep Navy (#1E437A) Active Pill */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-[236px] bg-white border-r border-slate-200/70 flex flex-col transition-transform duration-200 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-[236px] bg-white border-r border-slate-200/70 flex flex-col transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          }`}
       >
         <div className="h-[76px] px-5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-[#0ea5e9] flex items-center justify-center shadow-sm">
               <GraduationCap className="w-5 h-5 text-white" />
             </div>
-            <span className="font-bold text-[19px] tracking-tight text-[#1e437a]">educore</span>
+            <span className="font-bold text-[19px] tracking-tight text-[#1e437a]">ACADEXA</span>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
@@ -119,11 +120,10 @@ export function Layout({ user, activeNav, onNavigate, onLogout, children }: Layo
                   onNavigate(item.key);
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-[13.5px] font-medium transition-all ${
-                  active
+                className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-[13.5px] font-medium transition-all ${active
                     ? 'bg-[#1e437a] text-white shadow-sm'
                     : 'text-slate-500 hover:bg-[#ebf3fd] hover:text-[#1e437a]'
-                }`}
+                  }`}
               >
                 <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
                 <span className="truncate">{item.label}</span>
@@ -169,6 +169,15 @@ export function Layout({ user, activeNav, onNavigate, onLogout, children }: Layo
             </div>
 
             <button
+              onClick={() => setTourOpen(true)}
+              title="Start Guided Tour"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#ebf3fd] hover:bg-[#dceafb] text-[#1e437a] text-xs font-semibold transition"
+            >
+              <Compass className="w-4 h-4 text-[#0ea5e9]" />
+              <span className="hidden sm:inline">Tour</span>
+            </button>
+
+            <button
               title="Notifications"
               className="relative p-2.5 rounded-xl bg-[#ebf3fd] hover:bg-[#dceafb] text-[#1e437a] transition"
             >
@@ -184,20 +193,54 @@ export function Layout({ user, activeNav, onNavigate, onLogout, children }: Layo
               <Settings className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-2.5 pl-1">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#1e437a] to-[#0ea5e9] text-white flex items-center justify-center font-bold text-sm shadow-sm">
-                {user.name.charAt(0).toUpperCase()}
-              </div>
-              <div className="hidden xl:block leading-tight">
-                <div className="text-[13px] font-semibold text-slate-900">{user.name}</div>
-                <div className="text-[11px] text-slate-400">{user.role.replace('_', ' ')}</div>
-              </div>
+            <div className="relative pl-1">
+              <button
+                type="button"
+                onClick={() => setAccountOpen((prev) => !prev)}
+                className="flex items-center gap-2.5 p-1 pr-2 rounded-xl hover:bg-[#ebf3fd]/70 transition text-left"
+              >
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#1e437a] to-[#0ea5e9] text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                  {user.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="hidden xl:block leading-tight">
+                  <div className="text-[13px] font-semibold text-slate-900">{user.name}</div>
+                  <div className="text-[11px] text-slate-400">{user.role.replace('_', ' ')}</div>
+                </div>
+              </button>
+
+              {accountOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setAccountOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-lg py-2 z-50">
+                    <div className="px-4 py-2 border-b border-slate-100">
+                      <div className="text-xs font-bold text-slate-900 truncate">{user.name}</div>
+                      <div className="text-[11px] text-slate-400">{user.role.replace('_', ' ')}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        onLogout();
+                      }}
+                      className="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Logout
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>
 
         <main className="flex-1 px-5 lg:px-8 pb-8 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
+
+      <TourGuide open={tourOpen} activeNav={activeNav} onClose={() => setTourOpen(false)} />
     </div>
   );
 }

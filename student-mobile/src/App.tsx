@@ -42,7 +42,7 @@ export default function App() {
                 <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center">
                   <GraduationCap className="w-4 h-4 text-white" />
                 </div>
-                <span className="font-bold text-sm text-slate-900">EduCore Student</span>
+                <span className="font-bold text-sm text-slate-900">Acadexa Student</span>
               </div>
               <span className="text-xs font-medium text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
                 {user.rollNumber || 'Student'}
@@ -81,9 +81,8 @@ export default function App() {
                   <button
                     key={item.key}
                     onClick={() => setTab(item.key as Tab)}
-                    className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-xl transition ${
-                      active ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'
-                    }`}
+                    className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-xl transition ${active ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'
+                      }`}
                   >
                     <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5]' : ''}`} />
                     <span className="text-[10px] font-semibold">{item.label}</span>

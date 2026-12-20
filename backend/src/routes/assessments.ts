@@ -304,6 +304,13 @@ router.put('/:id', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER'), asyn
       settings,
     } = req.body;
 
+    const safeSettings = settings
+      ? (() => {
+          const { id: _id, assessmentId: _aid, ...rest } = settings;
+          return rest;
+        })()
+      : null;
+
     const updated = await prisma.assessment.update({
       where: { id },
       data: {
@@ -319,12 +326,12 @@ router.put('/:id', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER'), asyn
         ...(instructions !== undefined ? { instructions } : {}),
         ...(selectionMode !== undefined ? { selectionMode } : {}),
         updatedBy: req.user!.id,
-        ...(settings
+        ...(safeSettings
           ? {
               settings: {
                 upsert: {
-                  create: settings,
-                  update: settings,
+                  create: safeSettings,
+                  update: safeSettings,
                 },
               },
             }
@@ -485,6 +492,86 @@ router.post('/:id/questions/automatic', authorize('SUPER_ADMIN', 'ADMIN', 'ASSES
   } catch (err) {
     console.error('Automatic selection error:', err);
     res.status(500).json({ error: 'Failed to auto-select questions' });
+  }
+});
+
+// Student-wise attempt counts & latest results for an assessment
+router.get('/:id/attempts-summary', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER', 'EVALUATOR'), async (req, res) => {
+  try {
+    const assessmentId = Number(req.params.id);
+    const attempts = await prisma.assessmentAttempt.findMany({
+      where: { assessmentId },
+      include: {
+        student: { select: { id: true, name: true, email: true, rollNumber: true } },
+        result: { select: { marksObtained: true, totalMarks: true, percentage: true, isPassed: true, evaluationStatus: true } },
+      },
+      orderBy: [{ studentId: 'asc' }, { attemptNumber: 'desc' }],
+    });
+
+    const byStudent = new Map<number, any>();
+    for (const a of attempts) {
+      const existing = byStudent.get(a.studentId);
+      if (!existing) {
+        byStudent.set(a.studentId, {
+          student: a.student,
+          attemptCount: 1,
+          latestAttemptNumber: a.attemptNumber,
+          latestStatus: a.status,
+          latestScore: a.result ? `${a.result.marksObtained}/${a.result.totalMarks} (${a.result.percentage}%)` : '-',
+          attempts: [
+            {
+              attemptId: a.id,
+              attemptNumber: a.attemptNumber,
+              status: a.status,
+              startedAt: a.startedAt,
+              submittedAt: a.submittedAt,
+              result: a.result,
+            },
+          ],
+        });
+      } else {
+        existing.attemptCount += 1;
+        existing.attempts.push({
+          attemptId: a.id,
+          attemptNumber: a.attemptNumber,
+          status: a.status,
+          startedAt: a.startedAt,
+          submittedAt: a.submittedAt,
+          result: a.result,
+        });
+      }
+    }
+
+    res.json({
+      assessmentId,
+      totalAttempts: attempts.length,
+      uniqueStudents: byStudent.size,
+      students: Array.from(byStudent.values()),
+    });
+  } catch (err) {
+    console.error('Attempts summary error:', err);
+    res.status(500).json({ error: 'Failed to load attempts summary' });
+  }
+});
+
+// Soft delete assessment
+router.delete('/:id', authorize('SUPER_ADMIN', 'ADMIN', 'ASSESSMENT_MANAGER'), async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await prisma.assessment.update({
+      where: { id },
+      data: { deletedAt: new Date(), status: 'ARCHIVED', updatedBy: req.user!.id },
+    });
+    await logAudit({
+      userId: req.user!.id,
+      action: 'DELETE_ASSESSMENT',
+      entityType: 'ASSESSMENT',
+      entityId: id,
+    });
+    res.json({ message: 'Assessment deleted' });
+  } catch (err) {
+    console.error('Delete assessment error:', err);
+    res.status(500).json({ error: 'Failed to delete assessment' });
   }
 });
 

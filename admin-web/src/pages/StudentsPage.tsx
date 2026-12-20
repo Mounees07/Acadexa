@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Search, Upload, BookOpen, Power, History, Trash2 } from 'lucide-react';
+import { Plus, Search, Upload, BookOpen, Power, History, Trash2, Edit2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from '../components/Toast';
 
@@ -11,6 +11,7 @@ export function StudentsPage() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<any>(null);
   const [enrollUser, setEnrollUser] = useState<any>(null);
   const [selectedCourseIds, setSelectedCourseIds] = useState<number[]>([]);
   const [historyUser, setHistoryUser] = useState<any>(null);
@@ -55,14 +56,39 @@ export function StudentsPage() {
     loadUsers();
   }, [search, roleFilter]);
 
+  function openEditUser(u: any) {
+    setEditingUser(u);
+    setFormError('');
+    setForm({
+      name: u.name || '',
+      email: u.email || '',
+      password: '',
+      roleName: u.role || 'STUDENT',
+      phone: u.phone || '',
+      institutionType: u.institutionType || 'SCHOOL',
+      institutionName: u.institutionName || '',
+      studentClass: u.studentClass || '',
+      section: u.section || '',
+      department: u.department || '',
+      semester: u.semester || '',
+      academicYear: u.academicYear || '',
+      rollNumber: u.rollNumber || '',
+      guardianName: u.guardianName || '',
+      guardianPhone: u.guardianPhone || '',
+      dateOfBirth: u.dateOfBirth || '',
+      address: u.address || '',
+    });
+    setCreateOpen(true);
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setFormError('');
     try {
-      await api.post('/users', {
+      const payload = {
         name: form.name,
         email: form.email,
-        password: form.password,
+        ...(editingUser ? (form.password.trim() ? { password: form.password.trim() } : {}) : { password: form.password }),
         roleName: form.roleName,
         phone: form.phone || null,
         rollNumber: form.rollNumber || null,
@@ -77,9 +103,16 @@ export function StudentsPage() {
         guardianPhone: form.guardianPhone || null,
         dateOfBirth: form.dateOfBirth || null,
         address: form.address || null,
-      });
-      showToast('User created successfully');
+      };
+      if (editingUser) {
+        await api.put(`/users/${editingUser.id}`, payload);
+        showToast('User updated successfully');
+      } else {
+        await api.post('/users', payload);
+        showToast('User created successfully');
+      }
       setCreateOpen(false);
+      setEditingUser(null);
       setForm(emptyForm);
       loadUsers();
     } catch (err: any) {
@@ -176,7 +209,12 @@ export function StudentsPage() {
             />
           </label>
           <button
-            onClick={() => setCreateOpen(true)}
+            onClick={() => {
+              setEditingUser(null);
+              setForm(emptyForm);
+              setFormError('');
+              setCreateOpen(true);
+            }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#183b6d] hover:bg-[#1e437a] text-white text-sm font-semibold"
           >
             <Plus className="w-4 h-4" /> Add User
@@ -250,6 +288,9 @@ export function StudentsPage() {
                     <button onClick={() => openHistory(u)} title="Assessment History" className="p-1.5 rounded-lg hover:bg-sky-50 text-sky-600">
                       <History className="w-4 h-4" />
                     </button>
+                    <button onClick={() => openEditUser(u)} title="Edit User" className="p-1.5 rounded-lg hover:bg-indigo-50 text-indigo-600">
+                      <Edit2 className="w-4 h-4" />
+                    </button>
                     <button onClick={() => toggleActive(u)} title={u.isActive ? 'Block Login (Deactivate)' : 'Enable Login (Activate)'} className="p-1.5 rounded-lg hover:bg-amber-50 text-amber-600">
                       <Power className="w-4 h-4" />
                     </button>
@@ -268,7 +309,7 @@ export function StudentsPage() {
       {createOpen && (
         <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-bold text-[#0f172a] mb-4">Create User</h2>
+            <h2 className="text-lg font-bold text-[#0f172a] mb-4">{editingUser ? 'Edit User' : 'Create User'}</h2>
             {formError && (
               <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium break-words">
                 {formError}
@@ -278,7 +319,14 @@ export function StudentsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input required placeholder="Full Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
                 <input required type="email" placeholder="Email *" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
-                <input required type="password" placeholder="Password *" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+                <input
+                  type="password"
+                  required={!editingUser}
+                  placeholder={editingUser ? 'New Password (leave blank to keep)' : 'Password *'}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                />
                 <select value={form.roleName} onChange={(e) => setForm({ ...form, roleName: e.target.value })} className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
                   {roles.map((r) => (
                     <option key={r.id} value={r.name}>
@@ -342,7 +390,7 @@ export function StudentsPage() {
                   Cancel
                 </button>
                 <button type="submit" className="px-5 py-2 rounded-xl bg-[#183b6d] text-white text-sm font-semibold">
-                  Create User
+                  {editingUser ? 'Save Changes' : 'Create User'}
                 </button>
               </div>
             </form>

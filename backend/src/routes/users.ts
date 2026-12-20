@@ -201,10 +201,22 @@ router.put('/:id', authorize('SUPER_ADMIN', 'ADMIN'), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const schema = z.object({
-      name: z.string().min(2).optional(),
+      name: z.string().min(1).optional(),
+      email: z.string().email().optional(),
+      password: z.string().min(6).optional(),
       phone: z.string().optional().nullable(),
       department: z.string().optional().nullable(),
       rollNumber: z.string().optional().nullable(),
+      institutionType: z.string().optional().nullable(),
+      institutionName: z.string().optional().nullable(),
+      studentClass: z.string().optional().nullable(),
+      section: z.string().optional().nullable(),
+      semester: z.string().optional().nullable(),
+      academicYear: z.string().optional().nullable(),
+      guardianName: z.string().optional().nullable(),
+      guardianPhone: z.string().optional().nullable(),
+      dateOfBirth: z.string().optional().nullable(),
+      address: z.string().optional().nullable(),
       roleName: z.string().min(1).optional(),
       isActive: z.boolean().optional(),
     });
@@ -220,13 +232,30 @@ router.put('/:id', authorize('SUPER_ADMIN', 'ADMIN'), async (req, res) => {
       roleId = role.id;
     }
 
+    let passwordHash: string | undefined;
+    if (parsed.data.password && parsed.data.password.trim().length > 0) {
+      passwordHash = await bcrypt.hash(parsed.data.password.trim(), 10);
+    }
+
     const updated = await prisma.user.update({
       where: { id },
       data: {
         name: parsed.data.name,
+        ...(parsed.data.email ? { email: parsed.data.email.toLowerCase() } : {}),
+        ...(passwordHash ? { passwordHash } : {}),
         phone: parsed.data.phone,
         department: parsed.data.department,
         rollNumber: parsed.data.rollNumber,
+        institutionType: parsed.data.institutionType,
+        institutionName: parsed.data.institutionName,
+        studentClass: parsed.data.studentClass,
+        section: parsed.data.section,
+        semester: parsed.data.semester,
+        academicYear: parsed.data.academicYear,
+        guardianName: parsed.data.guardianName,
+        guardianPhone: parsed.data.guardianPhone,
+        dateOfBirth: parsed.data.dateOfBirth,
+        address: parsed.data.address,
         isActive: parsed.data.isActive,
         ...(roleId ? { roleId } : {}),
         updatedBy: req.user!.id,
