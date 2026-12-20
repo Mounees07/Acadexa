@@ -250,10 +250,19 @@ export function TourGuide({ open, activeNav, onClose }: TourGuideProps) {
   const isFirst = stepIdx === 0;
   const isLast = stepIdx === visibleSteps.length - 1;
 
-  const tooltipStyle: React.CSSProperties = rect
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+  const tooltipStyle: React.CSSProperties = isMobile
     ? {
         position: 'fixed',
-        top: Math.min(window.innerHeight - 230, Math.max(16, rect.bottom + 12)),
+        bottom: 16,
+        left: 16,
+        right: 16,
+        zIndex: 60,
+      }
+    : rect
+    ? {
+        position: 'fixed',
+        top: Math.min(window.innerHeight - 250, Math.max(16, rect.bottom + 12)),
         left: Math.min(window.innerWidth - 360, Math.max(16, rect.left)),
         zIndex: 60,
       }
@@ -280,7 +289,7 @@ export function TourGuide({ open, activeNav, onClose }: TourGuideProps) {
         />
       )}
 
-      <div style={tooltipStyle} className="w-[340px] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+      <div style={tooltipStyle} className="sm:w-[340px] bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
         <div className="bg-gradient-to-r from-[#183b6d] to-[#0ea5e9] px-4 py-3 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Compass className="w-4 h-4 shrink-0" />

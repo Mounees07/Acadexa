@@ -145,20 +145,27 @@ export function Layout({ user, activeNav, onNavigate, onLogout, children }: Layo
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-[76px] px-5 lg:px-8 flex items-center justify-between bg-[#f5f8fc] sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-[68px] sm:h-[76px] px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2 bg-[#f5f8fc] sticky top-0 z-20">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl bg-white border border-slate-200 text-slate-600"
+              className="lg:hidden p-2 rounded-xl bg-white border border-slate-200 text-slate-600 shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="text-xl font-bold text-[#0f172a] truncate">
-              {activeNav === 'dashboard' ? `${getGreeting()}, ${firstName}!` : currentLabel}
+            <h1 className="text-base sm:text-xl font-bold text-[#0f172a] truncate">
+              {activeNav === 'dashboard' ? (
+                <>
+                  <span className="sm:hidden">Dashboard</span>
+                  <span className="hidden sm:inline">{getGreeting()}, {firstName}!</span>
+                </>
+              ) : (
+                currentLabel
+              )}
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <div className="hidden md:flex items-center relative">
               <input
                 type="text"
@@ -237,7 +244,7 @@ export function Layout({ user, activeNav, onNavigate, onLogout, children }: Layo
           </div>
         </header>
 
-        <main className="flex-1 px-5 lg:px-8 pb-8 max-w-[1440px] w-full mx-auto">{children}</main>
+        <main className="flex-1 px-3 sm:px-5 lg:px-8 pb-8 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
       <TourGuide open={tourOpen} activeNav={activeNav} onClose={() => setTourOpen(false)} />
