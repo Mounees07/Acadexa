@@ -4,8 +4,8 @@ import { api, StudentUser } from '../lib/api';
 
 export function AuthScreen({ onLogin }: { onLogin: (token: string, user: StudentUser) => void }) {
   const [mode, setMode] = useState<'LOGIN' | 'FORGOT' | 'RESET'>('LOGIN');
-  const [email, setEmail] = useState('student1@lms.edu');
-  const [password, setPassword] = useState('Student@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [info, setInfo] = useState('');
@@ -95,14 +95,6 @@ export function AuthScreen({ onLogin }: { onLogin: (token: string, user: Student
             <button type="submit" disabled={loading} className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md">
               {loading && <Loader2 className="w-4 h-4 animate-spin" />} Sign In
             </button>
-
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-              <span>Demo Students:</span>
-              <div className="flex gap-1.5">
-                <button type="button" onClick={() => { setEmail('student1@lms.edu'); setPassword('Student@123'); }} className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium text-slate-700">Aarav</button>
-                <button type="button" onClick={() => { setEmail('student2@lms.edu'); setPassword('Student@123'); }} className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium text-slate-700">Priya</button>
-              </div>
-            </div>
           </form>
         )}
 
