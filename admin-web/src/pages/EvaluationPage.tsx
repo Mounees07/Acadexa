@@ -55,10 +55,17 @@ export function EvaluationPage() {
       marksAwarded: Number(val.marksAwarded),
       feedback: val.feedback,
     }));
-    await api.post(`/evaluations/attempts/${selectedAttempt.id}/grade`, { evaluations, publish });
-    showToast(publish ? 'Evaluation saved and result published!' : 'Evaluation saved as draft');
-    setSelectedAttempt(null);
-    loadAttempts();
+    try {
+      await api.post(`/evaluations/attempts/${selectedAttempt.id}/grade`, { evaluations, publish });
+      showToast(publish ? 'Evaluation saved and result published!' : 'Evaluation saved as draft');
+      setSelectedAttempt(null);
+      loadAttempts();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+        'Could not reach the server (it may be waking up). Please try again in a few seconds.';
+      showToast(msg, 'error');
+    }
   }
 
   return (
