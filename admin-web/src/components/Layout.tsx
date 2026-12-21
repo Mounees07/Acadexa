@@ -18,7 +18,7 @@ import {
   Database,
   Compass,
 } from 'lucide-react';
-import { api, UserInfo } from '../lib/api';
+import { api, onApiLoadingChange, UserInfo } from '../lib/api';
 import { TourGuide } from './TourGuide';
 
 export type AdminNavKey =
@@ -60,7 +60,9 @@ function getGreeting() {
 export function Layout({ user, activeNav, onNavigate, onLogout, children }: LayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [loadingCount, setLoadingCount] = useState(0);
   const [tourOpen, setTourOpen] = useState(() => !localStorage.getItem('lms_tour_seen'));
+  useEffect(() => onApiLoadingChange(setLoadingCount), []);
   const [allowedKeys, setAllowedKeys] = useState<Set<string> | null>(null);
   const firstName = user.name.split(' ')[0];
   const currentLabel = NAV_ITEMS.find((n) => n.key === activeNav)?.label ?? 'Dashboard';
@@ -145,6 +147,12 @@ export function Layout({ user, activeNav, onNavigate, onLogout, children }: Layo
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
+        {/* Global Top Progress Bar */}
+        {loadingCount > 0 && (
+          <div className="fixed top-0 left-0 right-0 h-1 z-50 bg-[#ebf3fd] overflow-hidden">
+            <div className="h-full w-1/3 bg-gradient-to-r from-[#183b6d] via-[#0ea5e9] to-[#183b6d] animate-pulse rounded-r-full" style={{ width: '75%', transition: 'width 0.3s ease' }} />
+          </div>
+        )}
         <header className="h-[68px] sm:h-[76px] px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2 bg-[#f5f8fc] sticky top-0 z-20">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
