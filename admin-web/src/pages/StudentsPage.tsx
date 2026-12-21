@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Search, Upload, BookOpen, Power, History, Trash2, Edit2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { useToast } from '../components/Toast';
 
 export function StudentsPage() {
@@ -40,8 +41,11 @@ export function StudentsPage() {
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState('');
 
+  // Debounce search so typing doesn't fire an API request on every keystroke.
+  const debouncedSearch = useDebouncedValue(search, 350);
+
   async function loadUsers() {
-    const res = await api.get('/users', { params: { search, role: roleFilter, limit: 100 } });
+    const res = await api.get('/users', { params: { search: debouncedSearch, role: roleFilter, limit: 100 } });
     setUsers(res.data.data);
   }
 
@@ -54,7 +58,8 @@ export function StudentsPage() {
 
   useEffect(() => {
     loadUsers();
-  }, [search, roleFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch, roleFilter]);
 
   function openEditUser(u: any) {
     setEditingUser(u);

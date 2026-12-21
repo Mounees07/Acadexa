@@ -47,16 +47,23 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     let emailLookup: string | undefined;
     let idLookup: number | undefined;
 
-    if (isSupabaseConfigured && supabaseAdmin) {
-      const { data: sbData } = await supabaseAdmin.auth.getUser(token);
-      if (sbData?.user?.email) {
-        emailLookup = sbData.user.email.toLowerCase();
+    // Fast path: tokens issued by this backend are JWTs signed with JWT_SECRET.
+    // Verifying locally avoids a slow network round-trip to Supabase on every request.
+    try {
+      const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
+      idLookup = decoded.id;
+    } catch {
+      // Not our JWT — fall back to Supabase Auth token validation.
+      if (isSupabaseConfigured && supabaseAdmin) {
+        const { data: sbData } = await supabaseAdmin.auth.getUser(token);
+        if (sbData?.user?.email) {
+          emailLookup = sbData.user.email.toLowerCase();
+        }
       }
     }
 
-    if (!emailLookup) {
-      const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
-      idLookup = decoded.id;
+    if (!emailLookup && !idLookup) {
+      return res.status(401).json({ error: 'Invalid or expired token' });
     }
 
     const dbUser = await prisma.user.findFirst({

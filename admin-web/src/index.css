@@ -37,6 +37,21 @@
   }
 }
 
+/* Indeterminate progress bar animation (top loading bar + saving overlay) */
+@keyframes indeterminate-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+.animate-indeterminate {
+  animation: indeterminate-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
 /* Soft modern scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

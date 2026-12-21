@@ -18,6 +18,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { useToast } from '../components/Toast';
 
 interface Course {
@@ -86,10 +87,13 @@ export function CoursesPage() {
 
   const token = localStorage.getItem('lms_admin_token') || '';
 
+  // Debounce search so typing doesn't fire an API request on every keystroke.
+  const debouncedSearch = useDebouncedValue(search, 350);
+
   async function loadCourses() {
     setLoading(true);
     try {
-      const res = await api.get('/courses', { params: { includeInactive: true, search } });
+      const res = await api.get('/courses', { params: { includeInactive: true, search: debouncedSearch } });
       setCourses(res.data);
     } finally {
       setLoading(false);
@@ -108,7 +112,8 @@ export function CoursesPage() {
 
   useEffect(() => {
     loadCourses();
-  }, [search]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   function openCreate() {
     setEditing(null);
